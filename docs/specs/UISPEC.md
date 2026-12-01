@@ -1,6 +1,6 @@
 # Flashcard — UI Specification (UISPEC)
 
-**Status:** Draft · **Version:** 1.2.0 · **Last updated:** 2026-11-17
+**Status:** Draft · **Version:** 1.3.0 · **Last updated:** 2026-12-01
 **References:** PRD v1.0.x (`PR-xx`); behavior is defined in the DEVSPEC (`FR-xx`) and **wins** on any conflict. This document defines every screen, state, visibility rule, interaction threshold, and acceptance criterion (Gherkin). Fixtures named in scenarios (`animals`, `english`, card ids) are defined in the TESTSPEC.
 
 > Status values: `Draft` → `Approved` → `Implemented`.
@@ -187,10 +187,10 @@ Classification on `pointerup` (start `(x0,y0,t0)`, end `(x1,y1,t1)`; `dx = x1−
 | Element | Role / name | Notes |
 |---|---|---|
 | Current card | `role="button"`, `tabindex="0"`; name front: "Card {n} of {total}. Activate to reveal the word." · back: "{word}. Card {n} of {total}. Activate to flip back." | inactive face not rendered, except while a flip turns it away, when it stays `aria-hidden="true"` until `FLIP_MS` ends (§U.5); at MVP the back is inert (§U.11) but keeps this name (DEVSPEC RD-21) |
-| Peek cards | `role="button"`, `tabindex="0"`; "Previous card" / "Next card" | DEVSPEC FR-23 (Module 10); until then peeks are tappable but have no role or name, and staging cards are `aria-hidden` |
+| Peek cards | `role="button"`, `tabindex="0"`; "Previous card" / "Next card" | `Enter`/`Space` go to that card on its front, as a peek tap does (DEVSPEC FR-19, FR-23); staging (±2) cards are `aria-hidden`, with no role and no `tabindex` |
 | Live region | visually hidden `aria-live="polite"` announcing the `word` on each reveal | holds the word while the back shows; empty on the front |
-| Keyboard | `Enter`/`Space` flip the focused current card; `ArrowLeft`/`ArrowRight` previous/next (DEVSPEC FR-23); Better: arrow buttons are native `<button>`s | keys ignored while the input lock is active |
-| Focus | visible `--focus-ring` on every focusable element | |
+| Keyboard | `Enter`/`Space` activate the focused current card (flip) or peek (go to it); `ArrowLeft`/`ArrowRight` go to the previous/next card while focus is in the carousel (DEVSPEC FR-23); Better: arrow buttons are native `<button>`s | keys ignored while the input lock is active, at either end (arrows), and on auto-repeat: one press moves at most one card (DEVSPEC RD-28) |
+| Focus | visible `--focus-ring` on every focusable element; after any card change while focus is in the carousel, focus moves to the new current card (DEVSPEC RD-28) | the ring is drawn with `:focus` and hidden by `:focus:not(:focus-visible)`, so browsers without `:focus-visible` always show it |
 | Targets | every interactive element ≥ `MIN_TARGET_PX` in both dimensions (peek slivers are exempt from the width rule but the full card height remains hittable) | |
 | Strings | all app-owned strings (labels, error codes) live in one `strings.ts` table | |
 
@@ -349,7 +349,8 @@ Feature: Carousel (Great)
 
   @Great @FR-17
   Scenario: AC-17 Arrow buttons do not exist
-    Then no "Previous card" or "Next card" button is in the page
+    Then no arrow control is in the page: no "button" element and no "btn-prev" or "btn-next" test id
+    And the names "Previous card" and "Next card" belong only to the left and right peeks
 
   @Great @FR-19
   Scenario: AC-18 Tapping the right peek moves forward
@@ -464,11 +465,15 @@ Feature: Accessibility
     When I press Enter
     Then the card flips
     When I press ArrowRight
-    Then the next card becomes current
+    Then the next card becomes current on its front face
+    And the new current card has focus
+    When I focus the right peek and press Enter
+    Then that card becomes current without flipping
 
   @Quality @FR-23
   Scenario: AC-34 Accessible names
     Then the current card exposes the name "Card 1 of 5. Activate to reveal the word."
+    And the right peek exposes the name "Next card"
     And after revealing, a live region announces "Alligator"
     And the hidden face has aria-hidden="true"
 
@@ -476,6 +481,7 @@ Feature: Accessibility
   Scenario: AC-35 Focus and targets
     Then every interactive element shows a visible focus ring when focused
     And is at least 44 px tall
+    And an automated accessibility scan reports no serious or critical violation
 
 Feature: Resume
 
@@ -490,6 +496,8 @@ Feature: Resume
 
 ## Spec change log
 <!-- Newest first. Format: 2026-MM-DD — <author> — <one-sentence description of change> -->
+
+2026-12-01 — Copilot — From Module 10 (DEVSPEC FR-23, RD-28): gave the peeks keyboard activation and staging cards no role or tab stop in §U.10, scoped arrow keys to the carousel with auto-repeat ignored, made focus follow the new current card, reworded AC-17 to forbid arrow controls rather than the peek names, and extended AC-33…AC-35 with peek activation, focus, the peek name and the axe scan.
 
 2026-11-17 — Copilot — From the Module 9 Great carousel (DEVSPEC RD-27): added `CLICK_AFTER_POINTER_MS`, tap-on-click routing with its own-target fallback, primary-button-only and slide-locked gestures (§U.8), timer-based locks that navigation ends (§U.9), the lingering `aria-hidden` face and face-drawn borders (§U.5, §U.10), `aria-hidden` staging cards and their very-wide-viewport caveat (§U.7, OQ-15), and noted that peek roles arrive with FR-23.
 
