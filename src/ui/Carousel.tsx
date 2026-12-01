@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import type { AudioPlayer } from '../audio/audioPlayer';
 import { useDeck } from '../state/DeckContext';
 import type { DeckAction } from '../state/deckReducer';
@@ -50,8 +50,8 @@ export interface CarouselProps {
 }
 
 /**
- * S-5 carousel (FR-18…FR-22; UISPEC §U.7–U.9, §U.11): the current card with a peek on each side, flip,
- * peek taps and swipes, slide and flip animation, and the input lock.
+ * S-5 carousel (FR-18…FR-23; UISPEC §U.7–U.11): the current card with a peek on each side, flip,
+ * peek taps, swipes and keys, slide and flip animation, and the input lock.
  */
 export function Carousel({ audio, measure = defaultMeasure }: CarouselProps) {
   const { state, dispatch } = useDeck();
@@ -119,6 +119,25 @@ export function Carousel({ audio, measure = defaultMeasure }: CarouselProps) {
     if (slot === 0) flip();
     else if (slot === -1 || slot === 1) navigate({ type: 'GO_TO', index: index + slot }, index + slot);
   };
+
+  // FR-23: ArrowLeft/ArrowRight from any focused card; Enter/Space reach the cards through `onActivate`.
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    if (event.repeat) return;
+    if (event.key === 'ArrowRight') navigate({ type: 'NEXT' }, index + 1);
+    else navigate({ type: 'PREV' }, index - 1);
+  };
+
+  // Cards are keyed by id, so a focused card keeps focus as it slides into a peek slot; focus follows
+  // the new current card instead (FR-23).
+  useEffect(() => {
+    const track = trackRef.current;
+    const focused = document.activeElement;
+    if (track === null || focused === null || !track.contains(focused)) return;
+    const currentEl = track.querySelector<HTMLElement>('[data-slot="0"]');
+    if (currentEl !== null && currentEl !== focused) currentEl.focus();
+  }, [index]);
 
   const hasNeighbour = (dx: number) => (dx < 0 ? index < cards.length - 1 : index > 0);
 
@@ -208,6 +227,7 @@ export function Carousel({ audio, measure = defaultMeasure }: CarouselProps) {
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
         onClick={onClick}
+        onKeyDown={onKeyDown}
       >
         <div className="carousel-track" ref={trackRef}>
           {visible.map(({ slot, i }) => (
@@ -222,7 +242,7 @@ export function Carousel({ audio, measure = defaultMeasure }: CarouselProps) {
               measure={measure}
               flipMs={slot === 0 ? flipMs : 0}
               slideMs={resized ? 0 : slideMs}
-              onActivate={flip}
+              onActivate={() => tap(slot)}
             />
           ))}
         </div>

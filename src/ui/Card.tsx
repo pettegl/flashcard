@@ -29,7 +29,7 @@ export interface CardProps {
   flipMs: number;
   /** Slide duration; 0 moves instantly (reduced motion, or a resize). */
   slideMs: number;
-  /** Enter/Space on the current card. */
+  /** Enter/Space on the current card (flip) or a peek (go to it). */
   onActivate: () => void;
 }
 
@@ -76,16 +76,21 @@ export function Card({ card, slot, face, position, total, layout, measure, flipM
       data-testid={TEST_IDS[slot]}
       data-card-id={card.cardId}
       data-slot={slot}
-      {...(current
-        ? {
+      // UISPEC §U.10 (FR-23): the current card and the peeks are buttons; staging cards are hidden.
+      {...(Math.abs(slot) === 2
+        ? { 'aria-hidden': true }
+        : {
             role: 'button',
             tabIndex: 0,
-            'aria-label': active === 'front' ? strings.cardFront(position, total) : strings.cardBack(card.word, position, total),
+            'aria-label': current
+              ? active === 'front'
+                ? strings.cardFront(position, total)
+                : strings.cardBack(card.word, position, total)
+              : slot < 0
+                ? strings.previousCard
+                : strings.nextCard,
             onKeyDown,
-          }
-        : Math.abs(slot) === 2
-          ? { 'aria-hidden': true }
-          : {})}
+          })}
       // React applies `style` through CSSOM (element.style), which a strict CSP allows (DEVSPEC §II.5).
       style={{
         width: size.width,

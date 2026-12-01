@@ -71,18 +71,30 @@ test('E2E-05 AC-15 AC-18 AC-19 peek taps move one card on its front with no audi
 });
 
 test('E2E-05 AC-16 AC-17 no peek past either end and no arrow buttons', async ({ page }) => {
+  // AC-17: no arrow control exists; "Previous card"/"Next card" name only the peeks (UISPEC §U.10).
+  const noArrows = async () => {
+    await expect(page.locator('button, [data-testid="btn-prev"], [data-testid="btn-next"]')).toHaveCount(0);
+    for (const [name, side] of [
+      ['Previous card', 'prev'],
+      ['Next card', 'next'],
+    ] as const) {
+      const named = page.getByRole('button', { name, exact: true });
+      if ((await peek(page, side).count()) === 0) await expect(named).toHaveCount(0);
+      else await expect(named).toHaveAttribute('data-testid', `card-peek-${side}`);
+    }
+  };
   await page.goto(appUrl());
   await expect(current(page)).toHaveAttribute('data-card-id', 'alligator');
   await expect(peek(page, 'prev')).toHaveCount(0);
   await expect(peek(page, 'next')).toHaveAttribute('data-card-id', 'bear');
-  await expect(page.getByRole('button', { name: /previous card|next card/i })).toHaveCount(0);
+  await noArrows();
 
   await startAt(page, 'elephant');
   await page.reload();
   await expect(current(page)).toHaveAttribute('data-card-id', 'elephant');
   await expect(peek(page, 'next')).toHaveCount(0);
   await expect(peek(page, 'prev')).toHaveAttribute('data-card-id', 'dog');
-  await expect(page.getByRole('button', { name: /previous card|next card/i })).toHaveCount(0);
+  await noArrows();
 });
 
 test('E2E-05 AC-28 a second tap during the slide is ignored', async ({ page }) => {

@@ -12,8 +12,9 @@ import { Carousel } from '../../src/ui/Carousel';
 import { computeLayout, SIDE_OPACITY, SIDE_SCALE } from '../../src/ui/computeLayout';
 import type { Measure } from '../../src/ui/fitText';
 import { FLIP_MS, SLIDE_MS } from '../../src/ui/gestures';
+import { strings } from '../../src/ui/strings';
 
-// CT-05…CT-08, CT-13 (FR-17…FR-22; UISPEC §U.7–U.9), and the §U.8 gesture handling in jsdom.
+// CT-05…CT-08, CT-11, CT-13 (FR-17…FR-23; UISPEC §U.7–U.10), and the §U.8 gesture handling in jsdom.
 const ROOT = resolve(__dirname, '../..');
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
 const CARDS: PlayableCard[] = buildPlayableCards(
@@ -524,13 +525,130 @@ describe('CT-15 gestures (FR-20, AC-20…AC-25)', () => {
 });
 
 describe('CT-13 no arrow buttons at Great (FR-17, AC-17)', () => {
-  it('renders no Previous/Next buttons and no <button> at all', () => {
+  it('renders no arrow controls and no <button>; the only buttons are the cards', () => {
     renderCarousel();
-    expect(screen.queryByRole('button', { name: 'Previous card' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Next card' })).toBeNull();
     expect(screen.queryByTestId('btn-prev')).toBeNull();
     expect(screen.queryByTestId('btn-next')).toBeNull();
     expect(document.querySelector('button')).toBeNull();
-    expect(screen.getAllByRole('button')).toEqual([current()]);
+    // "Previous card"/"Next card" now name the peeks (UISPEC §U.10), not arrows.
+    expect(screen.getAllByRole('button')).toEqual([
+      screen.getByTestId('card-peek-prev'),
+      current(),
+      screen.getByTestId('card-peek-next'),
+    ]);
+  });
+});
+
+describe('CT-11 accessibility semantics (FR-23, AC-33, AC-34, NFR-11)', () => {
+  const peekPrev = () => screen.getByTestId('card-peek-prev');
+  const peekNext = () => screen.getByTestId('card-peek-next');
+  const key = (el: Element, k: string, init: KeyboardEventInit = {}) =>
+    act(() => void fireEvent.keyDown(el, { key: k, ...init }));
+
+  it('names the current card and the peeks from strings.ts; staging cards are hidden and not focusable', () => {
+    renderCarousel();
+    expect(current()).toHaveAccessibleName(strings.cardFront(3, 5));
+    expect(current()).toHaveAccessibleName('Card 3 of 5. Activate to reveal the word.');
+    expect(screen.getByRole('button', { name: strings.previousCard })).toBe(peekPrev());
+    expect(screen.getByRole('button', { name: strings.nextCard })).toBe(peekNext());
+    for (const el of [current(), peekPrev(), peekNext()]) expect(el).toHaveAttribute('tabindex', '0');
+    for (const el of screen.getAllByTestId('card-staging')) {
+      expect(el).toHaveAttribute('aria-hidden', 'true');
+      expect(el).not.toHaveAttribute('role');
+      expect(el).not.toHaveAttribute('tabindex');
+    }
+  });
+
+  it('on reveal: back name, live region word, and the face being left is aria-hidden (AC-34)', () => {
+    renderCarousel({ index: 0 });
+    expect(screen.getByTestId('live-region')).toHaveTextContent(/^$/);
+    current().focus();
+    key(current(), 'Enter');
+    expect(current()).toHaveAccessibleName('Alligator. Card 1 of 5. Activate to flip back.');
+    expect(screen.getByTestId('live-region')).toHaveTextContent('Alligator');
+    expect(screen.getByTestId('live-region')).toHaveAttribute('aria-live', 'polite');
+    expect(face(current(), 'face-front')).toHaveAttribute('aria-hidden', 'true');
+    wait(FLIP_MS);
+    expect(face(current(), 'face-front')).toBeNull();
+  });
+
+  it('Enter and Space flip the focused current card (AC-33)', () => {
+    const { audio } = renderCarousel();
+    current().focus();
+    key(current(), 'Enter');
+    expect(face(current(), 'face-back')).toHaveTextContent('Cat');
+    expect(audio.play).toHaveBeenCalledWith('cat');
+    wait(FLIP_MS);
+    key(current(), ' ');
+    wait(FLIP_MS);
+    expect(face(current(), 'face-front')).toBeInTheDocument();
+    expect(face(current(), 'face-back')).toBeNull();
+    expect(audio.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('ArrowRight/ArrowLeft move one card, stop the audio, save progress and keep focus on the current card', () => {
+    const { audio, onIndexChange } = renderCarousel();
+    current().focus();
+    key(current(), 'Enter');
+    key(current(), 'ArrowRight');
+    expect(currentId()).toBe('dog');
+    expect(face(current(), 'face-front')).toBeInTheDocument();
+    expect(audio.stop).toHaveBeenCalledTimes(1);
+    expect(onIndexChange).toHaveBeenLastCalledWith(expect.objectContaining({ cardId: 'dog' }));
+    expect(document.activeElement).toBe(current());
+
+    wait(SLIDE_MS);
+    key(current(), 'ArrowLeft');
+    expect(currentId()).toBe('cat');
+    expect(document.activeElement).toBe(current());
+  });
+
+  it('arrow keys do nothing past either end or on auto-repeat', () => {
+    const { audio, onIndexChange, unmount } = renderCarousel({ index: 0 });
+    current().focus();
+    key(current(), 'ArrowLeft');
+    key(current(), 'ArrowRight', { repeat: true });
+    expect(currentId()).toBe('alligator');
+    unmount();
+
+    renderCarousel({ index: 4 });
+    current().focus();
+    key(current(), 'ArrowRight');
+    expect(currentId()).toBe('elephant');
+    expect(audio.stop).not.toHaveBeenCalled();
+    expect(onIndexChange).not.toHaveBeenCalled();
+  });
+
+  it('Enter or Space on a focused peek goes to that card without a flip, and focus follows it', () => {
+    const { audio } = renderCarousel();
+    peekNext().focus();
+    key(peekNext(), 'Enter');
+    expect(currentId()).toBe('dog');
+    expect(face(current(), 'face-back')).toBeNull();
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(current());
+
+    wait(SLIDE_MS);
+    peekPrev().focus();
+    key(peekPrev(), ' ');
+    expect(currentId()).toBe('cat');
+    expect(document.activeElement).toBe(current());
+  });
+
+  it('ignores keys during the input lock', () => {
+    renderCarousel();
+    current().focus();
+    key(current(), 'ArrowRight');
+    wait(100);
+    key(current(), 'ArrowRight');
+    key(current(), 'Enter');
+    expect(currentId()).toBe('dog');
+    expect(face(current(), 'face-back')).toBeNull();
+
+    wait(SLIDE_MS - 100);
+    key(current(), 'Enter');
+    wait(100);
+    key(current(), 'Enter');
+    expect(face(current(), 'face-back')).toHaveTextContent('Dog');
   });
 });
