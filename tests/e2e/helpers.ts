@@ -5,9 +5,10 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { SLIDE_MS } from '../../src/ui/gestures';
 
-// Shared e2e setup: dist/merged opened from file:// (TESTSPEC §2).
+// Shared e2e setup: dist/merged opened from file:// (TESTSPEC §2). PKG-06 points FLASHCARD_E2E_ROOT
+// at the extraction written by `verify:release --extract` to re-run E2E-01/E2E-02 on the release ZIPs.
 const ROOT = resolve(__dirname, '../..');
-export const MERGED = join(ROOT, 'dist/merged');
+export const MERGED = process.env.FLASHCARD_E2E_ROOT ? resolve(process.env.FLASHCARD_E2E_ROOT) : join(ROOT, 'dist/merged');
 export const ALLOWED_SCHEMES = new Set(['file:', 'data:', 'blob:']);
 export const DEFAULT_QUERY = 'cr_lang=english&cr_book=animals&cr_user_id=test-user';
 
@@ -17,7 +18,7 @@ export function appUrl(query = DEFAULT_QUERY, root = MERGED): string {
 
 export function assertMergedBuild(): void {
   if (!existsSync(join(MERGED, 'index.html'))) {
-    throw new Error('dist/merged missing: run `npm run build && npm run build:merged` first.');
+    throw new Error(`${MERGED} missing: run \`npm run build && npm run build:merged\` first.`);
   }
 }
 
