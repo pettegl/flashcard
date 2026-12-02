@@ -10,8 +10,11 @@ declare global {
 }
 
 export interface AudioPlayer {
-  /** Stops any playing audio, then starts the card's clip. Call from the user gesture that flips the card. */
-  play(cardId: string): void;
+  /**
+   * Stops any playing audio, then starts the card's clip. Call from the user gesture that flips the card.
+   * Returns whether a clip is starting (now, or once decoded); `false` for a silent reveal (FR-25 `audio_plays`).
+   */
+  play(cardId: string): boolean;
   /** Stops playback; also cancels a clip still being decoded. Call on navigation and on flip to front. */
   stop(): void;
 }
@@ -45,21 +48,21 @@ class WebAudioPlayer implements AudioPlayer {
 
   constructor(private readonly bytes: AudioBytes) {}
 
-  play(cardId: string): void {
+  play(cardId: string): boolean {
     this.stop();
     const request = this.request;
     const context = this.ensureContext();
-    if (!context) return;
+    if (!context) return false;
     resumeIfNeeded(context);
 
     const ready = this.decoded.get(cardId);
-    if (ready) {
-      this.start(context, ready);
-      return;
-    }
-    void this.decode(context, cardId)?.then((buffer) => {
+    if (ready) return this.start(context, ready);
+    const decoding = this.decode(context, cardId);
+    if (!decoding) return false;
+    void decoding.then((buffer) => {
       if (request === this.request) this.start(context, buffer);
     });
+    return true;
   }
 
   stop(): void {
@@ -108,7 +111,7 @@ class WebAudioPlayer implements AudioPlayer {
     return decoding;
   }
 
-  private start(context: AudioContext, buffer: AudioBuffer): void {
+  private start(context: AudioContext, buffer: AudioBuffer): boolean {
     try {
       const source = context.createBufferSource();
       source.buffer = buffer;
@@ -118,8 +121,10 @@ class WebAudioPlayer implements AudioPlayer {
       };
       source.start(0);
       this.source = source;
+      return true;
     } catch (error) {
       console.warn('[flashcard] audio could not be started', error);
+      return false;
     }
   }
 }

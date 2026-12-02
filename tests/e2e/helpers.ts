@@ -130,6 +130,27 @@ export async function startAt(page: Page, cardId: string): Promise<void> {
   );
 }
 
+/** Simulates the container bridge: every `cr_event` string lands in `window.__posted` (TESTSPEC §3.3). */
+export async function injectBridge(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __posted?: string[]; ReactNativeWebView: { postMessage: (m: string) => void } };
+    w.ReactNativeWebView = { postMessage: (m) => (w.__posted ||= []).push(m) };
+  });
+}
+
+export function posted(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as unknown as { __posted?: string[] }).__posted ?? []);
+}
+
+/** Fakes the page becoming hidden or visible (a backgrounded app), firing `visibilitychange`. */
+export async function setPageHidden(page: Page, hidden: boolean): Promise<void> {
+  await page.evaluate((value) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (value ? 'hidden' : 'visible') });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+}
+
 /**
  * Records when the page handles each `click` and `pointerdown`. The FR-22 locks are timers on page time, and
  * under load queued input is handled well after its `timeStamp`, so handling time is what decides a lock.

@@ -187,9 +187,9 @@ describe('UT-23 AudioPlayer', () => {
 
   it('decodes each card once and replays a decoded card synchronously', async () => {
     const player = createAudioPlayer(cards, preloaded);
-    player.play('alligator');
+    expect(player.play('alligator')).toBe(true);
     await flush();
-    player.play('alligator');
+    expect(player.play('alligator')).toBe(true);
     expect(started()).toHaveLength(2);
     expect(context().decodeAudioData).toHaveBeenCalledTimes(1);
   });
@@ -264,7 +264,7 @@ describe('UT-23 AudioPlayer', () => {
     ['is unknown', 'ghost'],
   ])('plays nothing and does not throw when the card %s', async (_, cardId) => {
     const player = createAudioPlayer(cards, preloaded);
-    expect(() => player.play(cardId)).not.toThrow();
+    expect(() => expect(player.play(cardId)).toBe(false)).not.toThrow();
     await flush();
     expect(started()).toHaveLength(0);
     expect(context().decodeAudioData).not.toHaveBeenCalled();
@@ -295,7 +295,7 @@ describe('UT-23 AudioPlayer', () => {
     setUp();
     const player = createAudioPlayer(cards, preloaded);
     expect(() => {
-      player.play('alligator');
+      expect(player.play('alligator')).toBe(false);
       player.play('bear');
       player.stop();
     }).not.toThrow();
@@ -352,7 +352,7 @@ describe('UT-23 AudioPlayer', () => {
       });
       return source;
     });
-    expect(() => player.play('alligator')).not.toThrow();
+    expect(() => expect(player.play('alligator')).toBe(false)).not.toThrow();
     await flush();
 
     context().resume.mockImplementation(() => {

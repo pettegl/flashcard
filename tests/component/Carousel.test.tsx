@@ -75,18 +75,19 @@ const face = (el: HTMLElement, id: 'face-front' | 'face-back') => within(el).que
 const rendered = () => Array.from(document.querySelectorAll('[data-slot]')).map((el) => el.getAttribute('data-card-id'));
 
 function mockAudio(): jest.Mocked<AudioPlayer> {
-  return { play: jest.fn(), stop: jest.fn() };
+  return { play: jest.fn<boolean, [string]>(() => true), stop: jest.fn() };
 }
 
 function renderCarousel({ cards = CARDS, index = CAT } = {}) {
   const audio = mockAudio();
   const onIndexChange = jest.fn();
+  const onReveal = jest.fn();
   const view = render(
     <DeckProvider cards={cards} index={index} onIndexChange={onIndexChange}>
-      <Carousel audio={audio} measure={measure} />
+      <Carousel audio={audio} measure={measure} onReveal={onReveal} />
     </DeckProvider>,
   );
-  return { audio, onIndexChange, ...view };
+  return { audio, onIndexChange, onReveal, ...view };
 }
 
 const VIEWPORT = { width: window.innerWidth, height: window.innerHeight };
@@ -584,6 +585,22 @@ describe('CT-11 accessibility semantics (FR-23, AC-33, AC-34, NFR-11)', () => {
     expect(face(current(), 'face-front')).toBeInTheDocument();
     expect(face(current(), 'face-back')).toBeNull();
     expect(audio.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports each front → back reveal through onReveal with whether audio started (FR-25)', () => {
+    const { audio, onReveal } = renderCarousel();
+    current().focus();
+    key(current(), 'Enter');
+    expect(onReveal).toHaveBeenCalledTimes(1);
+    expect(onReveal).toHaveBeenLastCalledWith(expect.objectContaining({ cardId: 'cat' }), true);
+    wait(FLIP_MS);
+    key(current(), 'Enter');
+    wait(FLIP_MS);
+    expect(onReveal).toHaveBeenCalledTimes(1);
+    audio.play.mockReturnValue(false);
+    key(current(), 'Enter');
+    expect(onReveal).toHaveBeenCalledTimes(2);
+    expect(onReveal).toHaveBeenLastCalledWith(expect.objectContaining({ cardId: 'cat' }), false);
   });
 
   it('ArrowRight/ArrowLeft move one card, stop the audio, save progress and keep focus on the current card', () => {

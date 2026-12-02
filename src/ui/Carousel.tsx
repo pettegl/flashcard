@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import type { AudioPlayer } from '../audio/audioPlayer';
+import type { PlayableCard } from '../data/types';
 import { useDeck } from '../state/DeckContext';
 import type { DeckAction } from '../state/deckReducer';
 import { Card } from './Card';
@@ -47,13 +48,15 @@ export interface CarouselProps {
   audio: AudioPlayer;
   /** Word width measurement; defaults to canvas text metrics. */
   measure?: Measure;
+  /** Called in the gesture that turns the current card front → back; `audioPlayed` when its clip started (FR-25). */
+  onReveal?: (card: PlayableCard, audioPlayed: boolean) => void;
 }
 
 /**
  * S-5 carousel (FR-18…FR-23; UISPEC §U.7–U.11): the current card with a peek on each side, flip,
  * peek taps, swipes and keys, slide and flip animation, and the input lock.
  */
-export function Carousel({ audio, measure = defaultMeasure }: CarouselProps) {
+export function Carousel({ audio, measure = defaultMeasure, onReveal }: CarouselProps) {
   const { state, dispatch } = useDeck();
   const viewport = useViewport();
   const layout = useMemo(() => computeLayout(viewport.width, viewport.height), [viewport.width, viewport.height]);
@@ -100,8 +103,10 @@ export function Carousel({ audio, measure = defaultMeasure }: CarouselProps) {
   const flip = () => {
     if (sliding() || flipping()) return;
     dispatch({ type: 'FLIP' });
-    if (face === 'front') audio.play(card.cardId);
-    else audio.stop();
+    if (face === 'front') {
+      const played = audio.play(card.cardId);
+      onReveal?.(card, played);
+    } else audio.stop();
     hold(flipTimer, flipMs);
   };
 
