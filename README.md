@@ -60,8 +60,11 @@ Decks are data, not code: adding a deck or a language means adding content files
 schema in [DEVSPEC §I.2](docs/specs/DEVSPEC.md#i2-data-schema). Production images and recordings
 live in `content/`, which is git-ignored and owned by the content team.
 
-`npm run package` and `npm run verify:release` will build and check the upload ZIPs; both
-arrive with Module 12 and currently exit with "Not implemented yet". Uploading, promoting and
+`npm run package` builds the upload ZIPs into `release/` from `dist/standalone` and `content/`
+(tile icons in `content/icons/<deck>-<lang>.png` are not packed; they go with the upload).
+`npm run verify:release` checks them — names, tiers, a clean merge, schema, references, true
+image formats, the tile icon and the asset budgets — and `npm run verify:release -- --extract <dir>`
+also writes the merged tree. Uploading, promoting and
 publishing to the Curious Reader CMS are manual human steps (DEVSPEC FR-29) — never automated
 from this repo, and CMS tokens are never committed.
 

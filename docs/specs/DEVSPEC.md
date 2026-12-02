@@ -1,6 +1,6 @@
 # Flashcard — Development Specification (DEVSPEC)
 
-**Status:** Draft · **Version:** 1.15.0 · **Last updated:** 2026-12-01
+**Status:** Draft · **Version:** 1.16.0 · **Last updated:** 2026-12-02
 **Implements:** PRD v1.0.x (IDs `PR-xx`, `G-x`, `K-x`). **Presentation lives in the UISPEC; verification lives in the TESTSPEC.**
 
 > Status values: `Draft` → `Approved` → `Implemented`. Per-milestone progress is tracked in §III.5.
@@ -22,7 +22,7 @@ Flashcard is a single-page **TypeScript + React** web game, built into a *standa
 | core (a **deck**) | `flashcard-book-<deck>.zip` | `decks/<deck>/deck.json`, `decks/<deck>/images/*` | deck |
 | lang | `flashcard-book-<deck>-lang-<lang>.zip` | `lang/<lang>/<deck>.json`, `lang/<lang>/audios/<deck>_<card_id>.<ext>` | (deck, language) |
 
-- Engine slug and `sub_app_id`: **`flashcard`** (pending OQ-1, OQ-2). URL template: `https://flashcard.example.org/?cr_book={book}&cr_lang={lang}` with `hasCoreLevel: true`. The container appends `cr_user_id`.
+- Engine slug: **`flashcard`**, reserved in the CMS (RD-30). `sub_app_id`: **`flashcard`** (pending OQ-2). URL template: `https://flashcard.example.org/?cr_book={book}&cr_lang={lang}` with `hasCoreLevel: true`. The container appends `cr_user_id`.
 - `<deck>` = the `cr_book` value. Tokens `-core`, `-book-`, `-lang-` are frozen by the container (CR§5).
 - All three ZIPs extract into one directory and must merge with **no overwritten file**. The deck-prefixed names (`<deck>.json`, `<deck>_<card_id>.<ext>`) exist precisely so two decks in one language never collide.
 
@@ -100,7 +100,7 @@ Key `flashcard:v1:<lang>:<deck>` → `{"card_id":"bear"}`. Never stores user ide
 | `MAX_CARDS` | 100 | FR-09, FR-28 |
 | `PRELOAD_CONCURRENCY` | 4 | FR-06 |
 | `ENVELOPE_MAX_BYTES` | 65536 | FR-24 |
-| `ZIP_MAX_BYTES` | 209715200 (200 MiB) | FR-27 |
+| `ZIP_MAX_BYTES` | 209715200 (200 MiB) | FR-27, FR-28 |
 | `SUB_APP_ID` | `flashcard` | FR-24 |
 | `STORAGE_KEY_PREFIX` | `flashcard:v1` | FR-12 |
 
@@ -246,11 +246,11 @@ A flush with `duration_ms == 0` and no interaction is skipped. A segment is flus
 
 | ID | Tier | Requirement | PRD |
 |---|---|---|---|
-| FR-27 | Release | `npm run package` builds `release/flashcard-core.zip`, `release/flashcard-book-<deck>.zip`, `release/flashcard-book-<deck>-lang-<lang>.zip` from `dist/standalone` and the production content directory (§III.1). ZIPs have no wrapping folder; each ≤ `ZIP_MAX_BYTES`. | PR-12 |
-| FR-28 | Release | `npm run verify:release` checks: names/tokens; engine ZIP has root `index.html` and no `lang/`/`decks/`; core ZIP only `decks/<deck>/**`; lang ZIP only `lang/<lang>/**`; all ZIPs extract into one directory with no overwritten path; every referenced image/audio exists; every `card_order` id exists in the deck's `cards`, and `card_order` has ≤ `MAX_CARDS` distinct ids (RD-16); images and the tile icon are **true PNG/JPEG/WebP by magic bytes** matching their extension; no `.map`; no absolute `src="/`/`url(/`; no `http(s)://` in JSON data; no forbidden strings in the bundle (§II.3). | PR-12 |
-| FR-29 | Release | Manual upload runbook (CR§8) is followed and recorded in the release notes: reserve slug → upload engine → reserve core + upload deck → upload each lang pack (+ true-PNG icon ≥ 512×512 preferred) → `list_inventory` → promote → ask Curious Learning staff to Publish. | PR-12 |
+| FR-27 | Release | `npm run package` (`scripts/package.mjs`; options `--engine` default `dist/standalone`, `--content` default `content`, `--out` default `release`, emptied first) builds `release/flashcard-core.zip` (the whole engine output at the ZIP root), one `release/flashcard-book-<deck>.zip` per `content/decks/<deck>/deck.json` (`decks/<deck>/**`), and one `release/flashcard-book-<deck>-lang-<lang>.zip` per `content/lang/<lang>/<deck>.json` (that file and `lang/<lang>/audios/<deck>_*` only, so one language folder may hold several decks). ZIPs have no wrapping folder; each ≤ `ZIP_MAX_BYTES`. Tile icons are never packed; they go with the upload (FR-29). Output is deterministic: sorted entries, a fixed entry date, already-compressed media (`.png`, `.jpg`/`.jpeg`, `.webp`, `.mp3`, `.woff2`) stored and other files deflated. Exits 1 on: no engine `index.html`, an engine containing `decks/` or `lang/`, no deck, a deck or language folder name that is not a launch-param slug (FR-03) or a deck name containing `-lang-`, a ZIP over `ZIP_MAX_BYTES`. Warns on a deck with no language pack (RD-31). | PR-12 |
+| FR-28 | Release | `npm run verify:release` (`scripts/verify-release.mjs`; options `--release` default `release`, `--content` default `content` for the tile icons `icons/<deck>-<lang>.png`, `--extract <dir>` also writes the merged tree) merges the ZIPs engine → core → lang and **fails** (exit 1) on: a ZIP name without the frozen tokens, not exactly one engine ZIP, a lang ZIP with no core ZIP for its deck, an unreadable ZIP or an unsafe entry name (absolute, `..`, `\`); an engine ZIP without root `index.html` or with `lang/`/`decks/`; a core ZIP with anything outside `decks/<deck>/**` or without its `deck.json`; a lang ZIP with anything other than `lang/<lang>/<deck>.json` and `lang/<lang>/audios/<deck>_<card_id>.<ext>`; any path a later ZIP would overwrite; invalid JSON, `http(s)://` in JSON, a wrong `schema_version`, `deck_id` or `lang` (§I.2.1, §I.2.2); a referenced image or audio file missing, or audio outside `lang/<lang>/audios/`; a `card_order` id missing from the deck's `cards`, or more than `MAX_CARDS` distinct ids (RD-16); an image whose magic bytes (**true PNG/JPEG/WebP**) do not match its extension; a tile icon that is not a true PNG, not square or under 192 px; a `.map` file; an absolute `src="/` or `url(/` in the engine's HTML/CSS/JS; a forbidden string or dependency (§II.3: the FR-01 audit, run on the engine ZIP only); any ZIP over `ZIP_MAX_BYTES`. It **warns** on: the NFR-04 image/audio guidance, a missing tile icon or one under 512 px, a deck with no language pack, a card with `null` audio or no words entry, duplicate `card_order` ids, audio whose bytes do not match its extension, paths that differ only in case, and non-ZIP files in the release folder (RD-31). | PR-12 |
+| FR-29 | Release | Manual upload runbook (CR§8), done by the owner and recorded in the release notes: reserve the engine slug (done, RD-30) → upload `flashcard-core.zip` (the first upload sets `title`, the §I.1 URL template with `{book}` and `hasCoreLevel: true`) → reserve the core slug `<deck>` (permanent) and `upload_book` → `upload_language_pack` for each language with `bookSlug: "<deck>"` and the tile icon as `iconBase64` (true PNG, ≥ 512×512 preferred; not a separate upload) → `list_inventory` → promote (needs an edit-scope token; an upload-only token is enough for the development channel) → ask Curious Learning staff to Publish. Agents never upload, promote or publish. | PR-12 |
 
-**Exit:** `verify:release` passes; MAN-01…MAN-06 signed off.
+**Exit:** PKG-01…PKG-13 pass (PKG-06: `verify:release --extract <dir>` on the fixture release, then E2E-01 and E2E-02 with `FLASHCARD_E2E_ROOT=<dir>`); `verify:release` passes on the production content; MAN-01…MAN-06 signed off after the FR-29 upload.
 
 ---
 
@@ -360,6 +360,7 @@ src/assets/fonts/OFL.txt                           (SIL Open Font License; ships
 scripts/{make-fixtures.mjs,build-merged.mjs,build-artifact.mjs,audit-standalone.mjs,package.mjs,verify-release.mjs}
 tests/unit/**  tests/component/**  tests/integration/**  tests/e2e/**
 tests/globalSetup.cjs                Jest globalSetup: generates fixtures once if absent, before workers start
+tests/unit/helpers/{release.ts,zip-dir.mjs}   PKG test helpers: run package/verify:release as child processes, read ZIP entries; zip a folder as-is to craft bad ZIPs
 fixtures/content/{decks/animals/**,lang/english/**,lang/spanish/**}   generated
 fixtures/variants/<name>/**                                           generated (failure/edge variants, TESTSPEC §3.2)
 content/{decks/<deck>/**,lang/<lang>/**,icons/<deck>-<lang>.png}     production content
@@ -368,6 +369,8 @@ content/{decks/<deck>/**,lang/<lang>/**,icons/<deck>-<lang>.png}     production 
 **Engine output** (`dist/standalone/` = the content of `flashcard-core.zip`): `index.html`, `js/main.<hash>.js` (+ `main.<hash>.js.LICENSE.txt`), `css/main.<hash>.css`, `fonts/NotoSans-{Regular,Bold}.woff2`, `fonts/OFL.txt`. Runtime font URLs are `./fonts/NotoSans-<Weight>.woff2` (FR-06).
 
 **Artifact output** (`dist/artifact/`, FR-30): `flashcard-<deck>-<lang>.html`, one self-contained file per build, for phone checks only; never uploaded or packaged.
+
+**Release output** (`release/`, FR-27): `flashcard-core.zip`, `flashcard-book-<deck>.zip`, `flashcard-book-<deck>-lang-<lang>.zip`; the folder is replaced on every run. `verify:release --extract <dir>` (FR-28) writes the merged tree of those ZIPs for inspection or PKG-06.
 
 | Path | Class | Rule |
 |---|---|---|
@@ -401,7 +404,7 @@ content/{decks/<deck>/**,lang/<lang>/**,icons/<deck>-<lang>.png}     production 
 | Jest 29 + babel-jest + jsdom + React Testing Library | Unit/component/integration; Jest `roots` include `src/` so untested files count toward coverage (NFR-08) |
 | Playwright (full Chromium, new headless mode: `channel: 'chromium'`) | `file://` + offline + viewport + emulated touch e2e. Launched with `--allow-file-access-from-files` so `file://` XHR works as in the container WebView (CR§1). `PW_CHANNEL=chrome` runs the installed Google Chrome where a machine policy blocks Playwright's own binaries |
 | `@axe-core/playwright` | Automated accessibility scan (E2E-12); a devDependency since Module 10 |
-| `archiver`, `yauzl` (or `unzipper`) | Cross-platform ZIP create/inspect; magic-byte checks done in Node (no `file` dependency on Windows) |
+| `archiver` 8 (create) and `yauzl` 3 (inspect), devDependencies | Cross-platform ZIP create/inspect. `archiver` 8 is ESM-only (`import { ZipArchive } from 'archiver'`) and takes a per-entry date and store flag, which makes packaging deterministic; `yauzl` rejects absolute, `..` and (with `strictFileNames`) `\` entry names. Magic-byte, image-size and audio-length checks are done in Node (no `file` dependency on Windows) |
 
 No runtime dependencies other than `react` and `react-dom`.
 
@@ -422,7 +425,8 @@ npx playwright install chromium
 npm run test:e2e            # file:// offline e2e against dist/merged
 npm run dev                 # http://localhost:8080/?cr_lang=english&cr_book=animals&cr_user_id=dev
 npm run package             # release/*.zip from dist/standalone + content/
-npm run verify:release
+npm run verify:release      # add `-- --extract <dir>` to write the merged tree
+# then the manual FR-29 upload (owner only; agents never upload)
 ```
 
 ## III.5 Deliverables per milestone and status
@@ -433,7 +437,7 @@ npm run verify:release
 | MS2 | Better | 5 (FR-12), FR-16, 8 (FR-17) | Arrows, repeatable flip, resume | AC-11…AC-14, AC-36 | In progress (Module 5 Better (FR-12 with FR-16), the Module 7 Better exit (AC-11, AC-12, E2E-15) and Module 8 (FR-17, with IT-05's navigation part and E2E-06) Done (tested) and Approved 2026-11-10; PERF-02 CI baseline Done (tested) and Approved 2026-11-10 (median ≈ 12 ms at 4× CPU, RD-24); remaining: PERF-02 on the reference device (owner), then MS2 Approved; NFR-03 binds the median only and the first sample is recorded (RD-25); reducing first-tap latency is deferred as OQ-14) |
 | MS3 | Great | 9–10 (FR-18…FR-23) | Carousel, gestures, animation, a11y; arrows removed | AC-15…AC-35 | Done (tested) (Module 9 (FR-18…FR-22, with FR-17 retired) Done (tested) and Approved 2026-11-17: UT-24, UT-25, CT-05…08, CT-13, CT-15, CT-16, E2E-04, 05, 09…11 green; CT-04 and E2E-06's arrow part deleted; PERF-02 CI baseline re-run with the FR-21 flip, median ≈ 22 ms at 4× CPU; RD-27. Module 10 (FR-23) Done (tested) and Approved 2026-12-01: CT-11, E2E-12, E2E-13 green, CT-13 and E2E-05 reworded for AC-17 (RD-28), owner check from `dist/merged` and the FR-30 single file with no faults; PERF-02 CI baseline median ≈ 13 ms at 4× CPU. Remaining for MS3 Approved: its TESTSPEC gate includes MS2, whose reference-device PERF-02 run is outstanding) |
 | MS4 | Container-ready | 11 (FR-24…FR-26) | `cr_event` telemetry | UT-27…UT-31, E2E-07, E2E-08 | Done (tested) (Module 11 (FR-24…FR-26) Done (tested) and Approved 2026-12-01: UT-27…UT-31, E2E-07, E2E-08 green, with UT-23 and CT-11 extended for `play`'s result and `onReveal` (RD-29); PERF-02 CI baseline median ≈ 15 ms at 4× CPU. Remaining: MAN-03/MAN-04 in the container, which run with the MS5 MAN suite; MS4 Approved also needs MS3 Approved (MS2's reference-device PERF-02 run); `sub_app_id` still to be agreed, OQ-2) |
-| MS5 | Release | 12 | ZIPs verified, uploaded, promoted, published | MAN-01…06 | Not started |
+| MS5 | Release | 12 | ZIPs verified, uploaded, promoted, published | MAN-01…06 | In progress (Module 12 (FR-27, FR-28) Done (tested) and Approved 2026-12-02: PKG-01…PKG-13 green, with PKG-06 run on the extracted fixture release; `verify:release` clean, with no warnings, on the production content (`animals`, `english`), and an offline smoke of its merged tree with no faults; engine slug `flashcard` reserved (RD-30). Remaining: the FR-29 upload and MAN-01…MAN-06 (owner, development channel first), OQ-2, MS4 Approved) |
 
 Status vocabulary: `Not started` · `In progress` · `Done (tested)` · `Approved`. Updated only by a spec-update task (§III.7).
 
@@ -448,7 +452,7 @@ Status vocabulary: `Not started` · `In progress` · `Done (tested)` · `Approve
 | `build:merged` | FR-02 merge-clean simulation |
 | `build:artifact` | FR-30 single-file phone build (one deck, one language) |
 | `test`, `test:e2e` | FR-03…FR-26 |
-| `package` + `verify:release` | FR-27, FR-28 |
+| `package` + `verify:release` | FR-27, FR-28 (and PKG-06: E2E-01/E2E-02 on the `--extract` tree via `FLASHCARD_E2E_ROOT`) |
 
 **Project metrics table (fill at MS5):** time to ship · test count · % AI-generated code · production bugs in first 30 days · % bugs caught pre-deploy.
 
@@ -475,7 +479,6 @@ Status vocabulary: `Not started` · `In progress` · `Done (tested)` · `Approve
 
 | ID | Question | Blocks | Default assumption |
 |---|---|---|---|
-| OQ-1 | Is engine slug `flashcard` free? (reservation is permanent — CR§8.2) | FR-29 | `flashcard` |
 | OQ-2 | Is `sub_app_id` `flashcard` agreed with the data team? | FR-24 release, FR-29 | `flashcard` |
 | OQ-3 | Minimum Android WebView / iOS versions to support? | FR-01 final browserslist | Chrome ≥ 80, iOS ≥ 13 |
 | OQ-4 | Exact CSP the container injects (inline style attributes, `blob:`, `data:`)? | MAN-01 sign-off | Assume strict; use CSSOM only |
@@ -523,6 +526,8 @@ Status vocabulary: `Not started` · `In progress` · `Done (tested)` · `Approve
 | RD-27 | 2026-11-17 | Module 9 carousel contract. (1) A classified tap acts on the `click` that follows it, routed by the slot under its `pointerdown`; a `click` with no pointer gesture in the previous `CLICK_AFTER_POINTER_MS` (1000 ms, UISPEC §U.2) is routed by its own target. (2) The FR-22 locks are `SLIDE_MS`/`FLIP_MS` timers started by the input, not `transitionend`; a gesture whose `pointerdown` falls in a slide is ignored to its end; navigation ends the flip lock. (3) During a flip the face being left stays rendered, `aria-hidden`, until `FLIP_MS` ends; outside a flip only the active face is rendered (refines RD-21). (4) The card's border, radius and fill are drawn by each face (`.card-face`), not by `.card`. (5) The ±2 staging cards are `aria-hidden`; peek roles and names (UISPEC §U.10) arrive with Module 10 (FR-23). (6) PERF-02 keeps its end mark, `face-back` entering the DOM, which with FR-21 is the commit that starts the rotation (RD-24). | Owner approval of Module 9. A `click` is the one activation event that touch, mouse, Playwright taps and assistive technology all produce, and every target browser accepts it as a user gesture for audio (FR-13); the target fallback keeps a click that arrives without pointer events working. A timer always ends, while `transitionend` never fires for a transition that is skipped or cancelled (reduced motion, a resize, a hidden tab). A face removed when the flip starts would vanish before the rotation turns it away. `overflow: hidden` on an ancestor of the faces flattens `preserve-3d`, so the border cannot sit on the card. Staging cards are off-screen and not interactive. Accessibility semantics are Module 10's scope, and an exit names only what its module can pass (RD-20). |
 | RD-28 | 2026-12-01 | Module 10 accessibility contract. (1) The ±1 peeks keep the UISPEC §U.10 names "Previous card"/"Next card"; AC-17 now means that no arrow control exists (no `<button>`, no `btn-prev`/`btn-next`), and those names belong to the peeks only. (2) `Enter`/`Space` on a focused peek go to it as a peek tap does (FR-19). (3) `ArrowLeft`/`ArrowRight` are handled by the carousel while focus is inside it, not by the document. (4) Key auto-repeat is ignored for every key, so one press moves at most one card. (5) After an index change while focus is in the carousel, focus moves to the new current card. | Owner decision (1) and (5), and owner approval of Module 10. The UISPEC gave the peeks the retired arrows' names while AC-17 forbade any button with them; the arrows were already gone, so the names were free, and they describe what a peek does. A role of `button` needs keyboard activation. Arrow keys at document level would act while focus is on nothing the learner chose. Holding a key would race through cards when reduced motion removes the lock; one press per card matches "one card per input" (RD-10). Cards are keyed by `card_id`, so without (5) focus would stay on the card that slid into a peek slot. |
 | RD-29 | 2026-12-01 | Module 11 telemetry contract. (1) `AudioPlayer.play` returns whether a clip is starting, and `audio_plays` counts reveals for which it returned `true`; a silent reveal is still a flip. (2) The `Carousel` reports each front→back reveal through `onReveal(card, audioPlayed)`; navigation reaches the tracker through `onIndexChange`. (3) In a `card_viewed` summary, `cards_revealed` is 1 when the card was revealed in that segment. (4) `deck_completed` is emitted at the completing reveal, before that card's `card_viewed`. (5) `pageshow` starts a new segment, as `visibilitychange` to visible does; calls before `start` and reveals while hidden are ignored. (6) The envelope limit counts UTF-8 bytes of the whole message; non-JSON values are dropped from `data`, not replaced. | Owner approval of Module 11. (1) A reveal of a card with missing audio plays nothing (NFR-05) and should not be reported as heard. (2) Keeps telemetry out of the reducer and the `Carousel` free of telemetry imports (§II.1.4). (3) Matches `cards_viewed`, which counts visits. (4) The milestone happens at that tap; waiting for the card to be left would lose it if the app is killed. (5) A page restored from the back/forward cache fires `pageshow` without a visibility change. (6) The container rejects by message size, and `JSON.stringify` silently turns `NaN` into `null`. |
+| RD-30 | 2026-12-02 | Resolves OQ-1. The engine slug `flashcard` is reserved in the CMS; it is permanent and is the `flashcard-` prefix of every release ZIP (§I.1, FR-27). | Owner confirmation at Module 12. The slug was free and matches the ZIP names the build already used, so nothing in the code changes. |
+| RD-31 | 2026-12-02 | Module 12 release contract. (1) `package` finds decks as `content/decks/<deck>/deck.json` and language packs as `content/lang/<lang>/<deck>.json`; a lang ZIP holds only that words file and `audios/<deck>_*`, so several decks can share one language folder. (2) Packaging is deterministic (sorted entries, fixed entry date; compressed media stored). (3) Tile icons stay out of every ZIP and travel with `upload_language_pack` as `iconBase64` (FR-29). (4) `verify:release` runs the FR-01 forbidden-string audit on the engine ZIP only. (5) Failures are what would break the merge, a launch or the contract (names, tiers, overwrites, schema, missing references, false formats, unsafe names, limits); warnings are what degrades without blocking a child (NFR-04 guidance, a small or missing icon, a deck without a language, a silent or skipped card, case-only path differences, stray files). (6) PKG-06 runs E2E-01/E2E-02 on the merged tree that `verify:release --extract` writes, chosen with `FLASHCARD_E2E_ROOT`. (7) The FR-29 runbook is the Layout B flow (core slug, `upload_book`, `bookSlug`, URL template with `{book}`); a two-ZIP Layout A routine does not apply. | Owner approval of Module 12. (1) Deck-prefixed names are what keep two decks in one language from colliding (§I.1). (2) Identical input gives byte-identical ZIPs, so a re-upload is a real change; stored media extract fastest (CR§5.3). (3) CR§4/§8.4 send the icon with the language pack, and an icon in a ZIP would be extracted for nothing. (4) Learner words are data, and a word may contain a forbidden string by chance; the audit guards code, which lives only in the engine. (5) Follows design principle II.1.3 and RD-16: release time is where content problems that are invisible on a child's device are caught. (6) E2E-01 asserts the fixture image sizes, so PKG-06 uses the fixture release, not production content. (7) An owner upload routine written for a two-ZIP game omitted the core slug, `upload_book` and `{book}`, which Layout B (RD-2) needs. |
 ## Appendix C — Out of Scope
 
 NG-1…NG-7 from the PRD; additionally: authoring tools, CMS changes, container changes, per-language font packs, analytics dashboards.
@@ -576,15 +581,22 @@ NG-1…NG-7 from the PRD; additionally: authoring tools, CMS changes, container 
 | 2026-12-01 | Cards are keyed by `card_id`, so the focused DOM node slides with its card: after `ArrowRight` the focus sat on the new left peek. | Integrated (FR-23, RD-28; TESTSPEC CT-11, E2E-13) |
 | 2026-12-01 | An E2E-13 draft pressed `ArrowRight` before any focus was in the page; arrow keys act only while focus is inside the carousel, so a keyboard test must Tab in first. | Integrated (FR-23, RD-28; `tests/e2e/e2e-13-keyboard.spec.ts`) |
 | 2026-12-01 | Offline from `file://`, S-1 clears too fast for an axe scan; an init script that makes `XMLHttpRequest.prototype.send` a no-op holds it until the scan ends. axe's 7:1 rule `color-contrast-enhanced` is off by default and must be enabled. | Integrated (`tests/e2e/e2e-12-axe.spec.ts`; TESTSPEC E2E-12) |
-| 2026-12-01 | Installing `@axe-core/playwright` showed `npm audit` findings (9 moderate, 1 critical) in the dev tree; `npm audit --omit=dev` finds none, so nothing ships. | Needs strengthening: review the dev-tree findings before MS5 |
+| 2026-12-01 | Installing `@axe-core/playwright` showed `npm audit` findings (9 moderate, 1 critical) in the dev tree; `npm audit --omit=dev` finds none, so nothing ships. | Needs strengthening: review the dev-tree findings before MS5 closes. Re-checked 2026-12-02: `npm audit --omit=dev` still finds none; the dev tree now has 15 (12 moderate, 2 high, 1 critical), including `minimatch` through `archiver` → `readdir-glob` |
 | 2026-12-01 | `onReveal?.(card, audio.play(id))` skips `play` when `onReveal` is undefined: an optional call does not evaluate its arguments. Side effects must not sit in the arguments of an optional call. | Integrated (`src/ui/Carousel.tsx`; caught by `tests/component/Card.test.tsx`) |
 | 2026-12-01 | FR-25 counted `audio_plays` with no way to know whether a clip started, because `AudioPlayer.play` returned nothing. | Integrated (FR-13, FR-25, RD-29; TESTSPEC UT-23) |
 | 2026-12-01 | jsdom has no `TextEncoder`, so the envelope size check counts UTF-8 bytes itself; the TS target is below ES2020, so tests write `BigInt(10)`, not `10n`. | Integrated (`src/telemetry/crEvent.ts`; `tests/unit/crEvent.test.ts`) |
 | 2026-12-01 | E2E-07 cannot observe a missing bridge directly; it counts calls to a wrapped `window.postMessage` and expects none, with no console errors. | Integrated (`tests/e2e/e2e-07-no-bridge.spec.ts`; TESTSPEC E2E-07) |
+| 2026-12-02 | `archiver` 8 is ESM-only with a named `ZipArchive` export and no default export, and `@types/archiver` describes the older API, so it was removed. Jest (babel-jest, CommonJS) cannot import `.mjs` scripts that use `import.meta`, so the PKG tests run the scripts as child processes, as the audit test does. | Integrated (§III.3 ZIP row; `tests/unit/helpers/release.ts`) |
+| 2026-12-02 | `.mjs` test helpers under `tests/` had no Node globals in the flat ESLint config (only `scripts/**/*.mjs` did). | Integrated (`eslint.config.mjs`) |
+| 2026-12-02 | Running the forbidden-string audit over the whole merged release would scan learner words, which may contain a forbidden string by chance (a word such as "Sentry"); it must scan the engine only. | Integrated (FR-28, RD-31) |
+| 2026-12-02 | PKG-06 could not reuse `dist/merged`: E2E-01 asserts the fixture image sizes and `dist/merged` is not built from ZIPs. The e2e root is now selectable with `FLASHCARD_E2E_ROOT`, and PKG-06 packages the fixtures. | Integrated (RD-31; `tests/e2e/helpers.ts`; TESTSPEC PKG-06, §6) |
+| 2026-12-02 | The owner's local upload routine was written for a two-ZIP (Layout A) game: no core slug, no `upload_book`, a URL template without `{book}`, the icon as a separate step and an upload-only token for promotion. | Integrated (FR-29, RD-31); needs strengthening: align that routine with FR-29 before the first upload |
 ---
 
 ## Spec change log
 <!-- Newest first. Format: 2026-MM-DD — <author> — <one-sentence description of change> -->
+
+2026-12-02 — Copilot — Recorded Module 12 (FR-27, FR-28) as done and approved with MS5 in progress pending the FR-29 upload and MAN suite, resolved OQ-1 as RD-30 (engine slug `flashcard` reserved), detailed the `package` and `verify:release` contracts (options, discovery, determinism, failures versus warnings, engine-only audit) and the Layout B FR-29 runbook as RD-31, added the release output and PKG test helpers to §III.1, pinned `archiver` 8/`yauzl` 3 in §III.3, and added five Lessons Log entries.
 
 2026-12-01 — Copilot — Recorded Module 11 (FR-24…FR-26) as done and approved with MS4 done (tested) pending MAN-03/MAN-04 in the container and OQ-2, made FR-13's `play` return whether a clip starts, detailed the emitter, `SessionTracker` wiring, `audio_plays`, `cards_revealed` and `deck_completed` timing in FR-24…FR-26, and added RD-29 and four Lessons Log entries.
 
